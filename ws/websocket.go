@@ -153,6 +153,9 @@ type Channel interface {
 	TLSConnectionState() *tls.ConnectionState
 	// IsConnected returns true if the connection to the peer is active, false if it was closed already.
 	IsConnected() bool
+	// Subprotocol returns the negotiated websocket subprotocol for this channel.
+	// For OCPP, this is typically "ocpp1.6", "ocpp2.0.1", or "ocpp2.1".
+	Subprotocol() string
 }
 
 // WebSocketConfig is a utility config struct for a single webSocket.
@@ -226,6 +229,7 @@ type message struct {
 // Don't use a websocket directly, but refer to Server and Client.
 type webSocket struct {
 	connection         *websocket.Conn
+	subprotocol        string
 	mutex              sync.RWMutex
 	id                 string
 	outQueue           chan message
@@ -247,6 +251,7 @@ func newWebSocket(id string, conn *websocket.Conn, tlsState *tls.ConnectionState
 	w := &webSocket{
 		id:                 id,
 		connection:         conn,
+		subprotocol:        conn.Subprotocol(),
 		mutex:              sync.RWMutex{},
 		tlsConnectionState: tlsState,
 		outQueue:           make(chan message, 2),
@@ -274,6 +279,12 @@ func (w *webSocket) RemoteAddr() net.Addr {
 // Returns the TLS connection state of the connection, if any.
 func (w *webSocket) TLSConnectionState() *tls.ConnectionState {
 	return w.tlsConnectionState
+}
+
+// Subprotocol returns the negotiated websocket subprotocol for this channel.
+// It remains available after the connection was closed.
+func (w *webSocket) Subprotocol() string {
+	return w.subprotocol
 }
 
 func (w *webSocket) IsConnected() bool {

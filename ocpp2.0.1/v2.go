@@ -421,7 +421,7 @@ func NewCSMS(endpoint *ocppj.Server, server ws.Server) CSMS {
 	}
 	server.AddSupportedSubprotocol(types.V201Subprotocol)
 	if endpoint == nil {
-		endpoint = ocppj.NewServer(server, nil, nil,
+		endpoint = ocppj.NewServer(server.ForSubprotocol(types.V201Subprotocol), nil, nil,
 			authorization.Profile,
 			availability.Profile,
 			data.Profile,

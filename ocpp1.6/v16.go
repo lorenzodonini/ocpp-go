@@ -345,7 +345,7 @@ func NewCentralSystem(endpoint *ocppj.Server, server ws.Server) CentralSystem {
 	}
 	server.AddSupportedSubprotocol(types.V16Subprotocol)
 	if endpoint == nil {
-		endpoint = ocppj.NewServer(server, nil, nil,
+		endpoint = ocppj.NewServer(server.ForSubprotocol(types.V16Subprotocol), nil, nil,
 			core.Profile,
 			localauth.Profile,
 			firmware.Profile,
