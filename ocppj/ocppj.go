@@ -511,6 +511,12 @@ func (endpoint *Endpoint) ParseMessage(arr []interface{}, pendingRequestState Cl
 		}
 		return &callError, nil
 	} else {
+		if endpoint.Dialect() == ocpp.V16 {
+			// OCPP-J 1.6 §4.1.3: a message with an unknown message type number is ignored.
+			// MessageTypeNotSupported is not an OCPP-J 1.6 error code (§4.2.3).
+			log.Infof("Unknown message type ID %v for message %v. Ignoring message", typeId, uniqueId)
+			return nil, nil
+		}
 		return nil, ocpp.NewError(MessageTypeNotSupported, fmt.Sprintf("Invalid message type ID %v", typeId), uniqueId)
 	}
 }
