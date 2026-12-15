@@ -164,6 +164,51 @@ func (suite *OcppJTestSuite) TestCentralSystemInvalidMessageHook() {
 	assert.Equal(t, mockError.MessageId, ocppErr.MessageId)
 }
 
+func (suite *OcppJTestSuite) TestCentralSystemUnreadableMessageId() {
+	t := suite.T()
+	mockChargePointId := "1234"
+	mockChargePoint := NewMockWebSocket(mockChargePointId)
+	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
+	suite.centralSystem.Start(8887, "/{ws}")
+	suite.serverDispatcher.CreateClient(mockChargePointId)
+	writeC := make(chan string, 8)
+	suite.mockServer.On("Write", mockChargePointId, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+		writeC <- string(args.Get(1).([]byte))
+	})
+	frames := []string{
+		`[2, "1234", "Mock", {`,               // not JSON
+		`{"messageTypeId": 2, "uniqueId": 1}`, // not an array
+		`[]`,                                  // empty array
+		`[2, 1234, "Mock", {}]`,               // message ID not a string
+	}
+	// OCPP 2.0.1 Part 4 §4.2.3: when the message ID cannot be read, the CALLERROR contains "-1"
+	suite.centralSystem.SetDialect(ocpp.V2)
+	for _, frame := range frames {
+		err := suite.mockServer.MessageHandler(mockChargePoint, []byte(frame))
+		assert.Error(t, err, frame)
+		require.Len(t, writeC, 1, frame)
+		var callError []interface{}
+		require.NoError(t, json.Unmarshal([]byte(<-writeC), &callError))
+		require.Len(t, callError, 5)
+		assert.Equal(t, float64(ocppj.CALL_ERROR), callError[0], frame)
+		assert.Equal(t, "-1", callError[1], frame)
+		assert.Equal(t, string(ocppj.FormatViolationV2), callError[2], frame)
+	}
+	// OCPP-J 1.6 defines no message ID for this case: nothing is sent
+	suite.centralSystem.SetDialect(ocpp.V16)
+	for _, frame := range frames {
+		err := suite.mockServer.MessageHandler(mockChargePoint, []byte(frame))
+		assert.Error(t, err, frame)
+		assert.Len(t, writeC, 0, frame)
+	}
+	// Control: a corrupt CALL whose message ID can be read is answered with that ID
+	suite.centralSystem.SetDialect(ocpp.V2)
+	err := suite.mockServer.MessageHandler(mockChargePoint, []byte(`[2,"5678","Mock"]`))
+	assert.Error(t, err)
+	require.Len(t, writeC, 1)
+	assert.Equal(t, `[4,"5678","FormatViolation","Invalid Call message. Expected array length 4",{}]`, <-writeC)
+}
+
 func (suite *OcppJTestSuite) TestServerSendInvalidCall() {
 	mockChargePointId := "1234"
 	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
