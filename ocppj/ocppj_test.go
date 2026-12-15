@@ -626,7 +626,7 @@ func (suite *OcppJTestSuite) TestParseMessageUnsupported() {
 	protoErr := err.(*ocpp.Error)
 	require.NotNil(t, protoErr)
 	assert.Equal(t, messageId, protoErr.MessageId)
-	assert.Equal(t, ocppj.NotSupported, protoErr.Code)
+	assert.Equal(t, ocppj.NotImplemented, protoErr.Code)
 	assert.Equal(t, fmt.Sprintf("Unsupported feature %v", invalidAction), protoErr.Description)
 }
 

@@ -164,6 +164,40 @@ func (suite *OcppJTestSuite) TestCentralSystemInvalidMessageHook() {
 	assert.Equal(t, mockError.MessageId, ocppErr.MessageId)
 }
 
+func (suite *OcppJTestSuite) TestCentralSystemUnknownAction() {
+	t := suite.T()
+	mockChargePointId := "1234"
+	mockChargePoint := NewMockWebSocket(mockChargePointId)
+	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
+	suite.centralSystem.Start(8887, "/{ws}")
+	suite.serverDispatcher.CreateClient(mockChargePointId)
+	for _, dialect := range []ocpp.Dialect{ocpp.V16, ocpp.V2} {
+		suite.centralSystem.SetDialect(dialect)
+		// An action no registered profile knows is answered with NotImplemented
+		unknownCall := `[2,"1234","UnknownAction",{}]`
+		expectedError := `[4,"1234","NotImplemented","Unsupported feature UnknownAction",{}]`
+		writeC := make(chan string, 8)
+		writeHook := suite.mockServer.On("Write", mockChargePointId, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+			writeC <- string(args.Get(1).([]byte))
+		})
+		err := suite.mockServer.MessageHandler(mockChargePoint, []byte(unknownCall))
+		ocppErr, ok := err.(*ocpp.Error)
+		require.True(t, ok)
+		assert.Equal(t, ocppj.NotImplemented, ocppErr.Code)
+		require.Len(t, writeC, 1)
+		assert.Equal(t, expectedError, <-writeC)
+		writeHook.Unset()
+		// Control: a known action is dispatched to the request handler
+		handled := false
+		suite.centralSystem.SetRequestHandler(func(client ws.Channel, request ocpp.Request, requestId string, action string) {
+			handled = true
+		})
+		err = suite.mockServer.MessageHandler(mockChargePoint, []byte(fmt.Sprintf(`[2,"5678","%v",{"mockValue":"someValue"}]`, MockFeatureName)))
+		assert.NoError(t, err)
+		assert.True(t, handled)
+	}
+}
+
 func (suite *OcppJTestSuite) TestServerSendInvalidCall() {
 	mockChargePointId := "1234"
 	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
