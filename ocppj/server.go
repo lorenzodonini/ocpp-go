@@ -235,6 +235,12 @@ func (s *Server) ocppMessageHandler(wsChannel ws.Channel, data []byte) error {
 	parsedJson, err := ParseRawJsonMessage(data)
 	if err != nil {
 		log.Error(err)
+		// The message ID cannot be read
+		if messageID := errorMessageId(s, ""); messageID != "" {
+			if err2 := s.SendError(wsChannel.ID(), messageID, FormatErrorType(s), "Invalid message. Expected a JSON array", nil); err2 != nil {
+				return err2
+			}
+		}
 		return err
 	}
 	log.Debugf("received JSON message from %s: %s", wsChannel.ID(), string(data))
@@ -255,8 +261,8 @@ func (s *Server) ocppMessageHandler(wsChannel ws.Channel, data []byte) error {
 		}
 		err = ocppErr
 		// Send error to other endpoint if a message ID is available
-		if ocppErr.MessageId != "" {
-			err2 := s.SendError(wsChannel.ID(), ocppErr.MessageId, ocppErr.Code, ocppErr.Description, nil)
+		if messageID := errorMessageId(s, ocppErr.MessageId); messageID != "" {
+			err2 := s.SendError(wsChannel.ID(), messageID, ocppErr.Code, ocppErr.Description, nil)
 			if err2 != nil {
 				return err2
 			}

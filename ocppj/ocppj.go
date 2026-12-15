@@ -199,6 +199,19 @@ const (
 	FormatViolationV16               ocpp.ErrorCode = "FormationViolation"            // Payload for Action is syntactically incorrect or not conform the PDU structure for Action. This is only valid for OCPP 1.6
 )
 
+// unreadableMessageId is the message ID of a CALLERROR answering a message whose own message ID
+// cannot be read (OCPP 2.0.1 Part 4 §4.2.3). OCPP-J 1.6 does not define one.
+const unreadableMessageId = "-1"
+
+// errorMessageId returns the message ID to send a CALLERROR with, for an error raised while parsing
+// an incoming message. It returns an empty string if no CALLERROR can be sent.
+func errorMessageId(d dialector, messageId string) string {
+	if messageId == "" && d.Dialect() == ocpp.V2 {
+		return unreadableMessageId
+	}
+	return messageId
+}
+
 type dialector interface {
 	Dialect() ocpp.Dialect
 }
