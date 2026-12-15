@@ -438,7 +438,8 @@ func (endpoint *Endpoint) ParseMessage(arr []interface{}, pendingRequestState Cl
 
 		profile, ok := endpoint.GetProfileForFeature(action)
 		if !ok {
-			return nil, ocpp.NewError(NotSupported, fmt.Sprintf("Unsupported feature %v", action), uniqueId)
+			// The action is not known by the receiver (OCPP-J 1.6 §4.2.3, OCPP 2.0.1 Part 4 §4.3)
+			return nil, ocpp.NewError(NotImplemented, fmt.Sprintf("Unsupported feature %v", action), uniqueId)
 		}
 		request, err := profile.ParseRequest(action, arr[3], parseRawJsonRequest)
 		if err != nil {

@@ -167,6 +167,38 @@ func (suite *OcppJTestSuite) TestChargePointInvalidMessageHook() {
 	assert.Equal(t, mockError.MessageId, ocppErr.MessageId)
 }
 
+func (suite *OcppJTestSuite) TestChargePointUnknownAction() {
+	t := suite.T()
+	suite.mockClient.On("Start", mock.AnythingOfType("string")).Return(nil)
+	err := suite.chargePoint.Start("someUrl")
+	require.NoError(t, err)
+	for _, dialect := range []ocpp.Dialect{ocpp.V16, ocpp.V2} {
+		suite.chargePoint.SetDialect(dialect)
+		// An action no registered profile knows is answered with NotImplemented
+		unknownCall := `[2,"1234","UnknownAction",{}]`
+		expectedError := `[4,"1234","NotImplemented","Unsupported feature UnknownAction",{}]`
+		writeC := make(chan string, 8)
+		writeHook := suite.mockClient.On("Write", mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+			writeC <- string(args.Get(0).([]byte))
+		})
+		err = suite.mockClient.MessageHandler([]byte(unknownCall))
+		ocppErr, ok := err.(*ocpp.Error)
+		require.True(t, ok)
+		assert.Equal(t, ocppj.NotImplemented, ocppErr.Code)
+		require.Len(t, writeC, 1)
+		assert.Equal(t, expectedError, <-writeC)
+		writeHook.Unset()
+		// Control: a known action is dispatched to the request handler
+		handled := false
+		suite.chargePoint.SetRequestHandler(func(request ocpp.Request, requestId string, action string) {
+			handled = true
+		})
+		err = suite.mockClient.MessageHandler([]byte(fmt.Sprintf(`[2,"5678","%v",{"mockValue":"someValue"}]`, MockFeatureName)))
+		assert.NoError(t, err)
+		assert.True(t, handled)
+	}
+}
+
 func (suite *OcppJTestSuite) TestChargePointSendInvalidCall() {
 	suite.mockClient.On("Write", mock.Anything).Return(nil)
 	suite.mockClient.On("Start", mock.AnythingOfType("string")).Return(nil)
