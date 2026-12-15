@@ -14,11 +14,13 @@ import (
 	"math/big"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -729,6 +731,95 @@ func (s *WebSocketSuite) TestWebsocketServerConnectionBreak() {
 	case <-time.After(1 * time.Second):
 		s.Fail("timeout waiting for server disconnect")
 	}
+}
+
+func (s *WebSocketSuite) TestServerInvalidUTF8() {
+	received := make(chan []byte, 2)
+	s.server = NewServer().(*server)
+	s.server.SetMessageHandler(func(ws Channel, data []byte) error {
+		received <- data
+		return nil
+	})
+	go s.server.Start(serverPort, serverPath)
+	time.Sleep(100 * time.Millisecond)
+
+	host := fmt.Sprintf("localhost:%v", serverPort)
+	u := url.URL{Scheme: "ws", Host: host, Path: testPath}
+	dialer := websocket.Dialer{Subprotocols: []string{defaultSubProtocol}}
+	conn, _, err := dialer.Dial(u.String(), nil)
+	s.Require().NoError(err)
+	defer conn.Close()
+	// Control: a valid text message is delivered
+	valid := []byte(`[2,"1","Heartbeat",{}]`)
+	s.Require().NoError(conn.WriteMessage(websocket.TextMessage, valid))
+	select {
+	case data := <-received:
+		s.Equal(valid, data)
+	case <-time.After(1 * time.Second):
+		s.Fail("timeout waiting for valid message")
+	}
+	// A text message that is not UTF-8 fails the connection with 1007 (RFC 6455 §8.1)
+	s.Require().NoError(conn.WriteMessage(websocket.TextMessage, []byte("[2,\"2\",\"\xff\xfe\",{}]")))
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, _, err = conn.ReadMessage()
+	var closeErr *websocket.CloseError
+	s.Require().ErrorAs(err, &closeErr)
+	s.Equal(websocket.CloseInvalidFramePayloadData, closeErr.Code)
+	s.Len(received, 0)
+}
+
+func (s *WebSocketSuite) TestClientInvalidUTF8() {
+	serverErrC := make(chan error, 1)
+	var connections int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&connections, 1) > 1 {
+			http.Error(w, "only one connection", http.StatusServiceUnavailable)
+			return
+		}
+		upgrader := websocket.Upgrader{Subprotocols: []string{defaultSubProtocol}}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()
+		// Control: a valid text message, then a text message that is not UTF-8
+		_ = conn.WriteMessage(websocket.TextMessage, []byte(`[2,"1","Heartbeat",{}]`))
+		_ = conn.WriteMessage(websocket.TextMessage, []byte("[2,\"2\",\"\xff\xfe\",{}]"))
+		_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				serverErrC <- err
+				return
+			}
+		}
+	}))
+	defer srv.Close()
+
+	received := make(chan []byte, 2)
+	s.client = NewClient().(*client)
+	s.client.SetRequestedSubProtocol(defaultSubProtocol)
+	s.client.SetMessageHandler(func(data []byte) error {
+		received <- data
+		return nil
+	})
+	u := "ws" + strings.TrimPrefix(srv.URL, "http") + testPath
+	s.Require().NoError(s.client.Start(u))
+	select {
+	case data := <-received:
+		s.Equal([]byte(`[2,"1","Heartbeat",{}]`), data)
+	case <-time.After(1 * time.Second):
+		s.Fail("timeout waiting for valid message")
+	}
+	// The client fails the connection with 1007 (RFC 6455 §8.1)
+	select {
+	case err := <-serverErrC:
+		var closeErr *websocket.CloseError
+		s.Require().ErrorAs(err, &closeErr)
+		s.Equal(websocket.CloseInvalidFramePayloadData, closeErr.Code)
+	case <-time.After(3 * time.Second):
+		s.Fail("timeout waiting for the client to close the connection")
+	}
+	s.Len(received, 0)
 }
 
 func (s *WebSocketSuite) TestValidBasicAuth() {
