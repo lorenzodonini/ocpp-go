@@ -64,8 +64,9 @@ type GetLogRequest struct {
 // This field definition of the GetLog response payload, sent by the Charging Station to the CSMS in response to a GetLogRequest.
 // In case the request was invalid, or couldn't be processed, an error will be sent instead.
 type GetLogResponse struct {
-	Status   LogStatus `json:"status" validate:"required,logStatus"`            // This field indicates whether the Charging Station was able to accept the request.
-	Filename string    `json:"filename,omitempty" validate:"omitempty,max=256"` // This contains the name of the log file that will be uploaded. This field is not present when no logging information is available.
+	Status     LogStatus         `json:"status" validate:"required,logStatus"`            // This field indicates whether the Charging Station was able to accept the request.
+	Filename   string            `json:"filename,omitempty" validate:"omitempty,max=256"` // This contains the name of the log file that will be uploaded. This field is not present when no logging information is available.
+	StatusInfo *types.StatusInfo `json:"statusInfo,omitempty" validate:"omitempty"`       // Detailed status information.
 }
 
 // The CSMS can request a Charging Station to upload a file with log information to a given location (URL).

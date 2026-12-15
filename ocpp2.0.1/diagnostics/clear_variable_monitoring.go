@@ -31,8 +31,9 @@ func isValidClearMonitoringStatus(fl validator.FieldLevel) bool {
 }
 
 type ClearMonitoringResult struct {
-	ID     int                   `json:"id" validate:"required,gte=0"`
-	Status ClearMonitoringStatus `json:"status" validate:"required,clearMonitoringStatus"`
+	ID         int                   `json:"id" validate:"required,gte=0"`
+	Status     ClearMonitoringStatus `json:"status" validate:"required,clearMonitoringStatus"`
+	StatusInfo *types.StatusInfo     `json:"statusInfo,omitempty" validate:"omitempty"` // Detailed status information.
 }
 
 // The field definition of the ClearVariableMonitoring request payload sent by the CSMS to the Charging Station.
