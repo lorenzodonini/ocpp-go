@@ -10,6 +10,7 @@ import (
 	"net"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 	"github.com/lorenzodonini/ocpp-go/logging"
@@ -406,7 +407,16 @@ func (w *webSocket) readPump() {
 
 	_ = conn.SetReadDeadline(w.getReadTimeout())
 	for {
-		_, msg, err := conn.ReadMessage()
+		typ, msg, err := conn.ReadMessage()
+		if err == nil && typ == websocket.TextMessage && !utf8.Valid(msg) {
+			// gorilla/websocket leaves UTF-8 validation of text messages to the application.
+			// RFC 6455 §8.1: an endpoint receiving invalid UTF-8 MUST fail the connection (1007).
+			err = fmt.Errorf("invalid UTF-8 in text message from %s", w.id)
+			w.onError(w, err)
+			_ = conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(websocket.CloseInvalidFramePayloadData, "invalid UTF-8"),
+				time.Now().Add(w.cfg.WriteWait))
+		}
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseAbnormalClosure, websocket.CloseNormalClosure) {
 				w.onError(w, fmt.Errorf("read failed unexpectedly for %s: %w", w.id, err))
