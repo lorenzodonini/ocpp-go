@@ -601,7 +601,14 @@ func (suite *OcppJTestSuite) TestParseMessageUnknownTypeId() {
 	// Test invalid message length
 	mockMessage[0] = float64(invalidTypeId) // Message Type ID
 	mockMessage[1] = messageId              // Unique ID
+	// OCPP-J 1.6 §4.1.3: a message with an unknown message type is ignored
+	suite.chargePoint.SetDialect(ocpp.V16)
 	message, err := suite.chargePoint.ParseMessage(mockMessage, suite.chargePoint.RequestState)
+	require.Nil(t, message)
+	require.NoError(t, err)
+	// OCPP 2.0.1 defines MessageTypeNotSupported
+	suite.chargePoint.SetDialect(ocpp.V2)
+	message, err = suite.chargePoint.ParseMessage(mockMessage, suite.chargePoint.RequestState)
 	require.Nil(t, message)
 	require.Error(t, err)
 	protoErr := err.(*ocpp.Error)

@@ -164,6 +164,39 @@ func (suite *OcppJTestSuite) TestCentralSystemInvalidMessageHook() {
 	assert.Equal(t, mockError.MessageId, ocppErr.MessageId)
 }
 
+func (suite *OcppJTestSuite) TestCentralSystemUnknownMessageType() {
+	t := suite.T()
+	mockChargePointId := "1234"
+	mockChargePoint := NewMockWebSocket(mockChargePointId)
+	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
+	suite.centralSystem.Start(8887, "/{ws}")
+	suite.serverDispatcher.CreateClient(mockChargePointId)
+	writeC := make(chan string, 8)
+	suite.mockServer.On("Write", mockChargePointId, mock.Anything).Return(nil).Run(func(args mock.Arguments) {
+		writeC <- string(args.Get(1).([]byte))
+	})
+	unknownType := fmt.Sprintf(`[7,"1234","%v",{"mockValue":"someValue"}]`, MockFeatureName)
+	// OCPP-J 1.6 §4.1.3: a message with an unknown message type is ignored
+	suite.centralSystem.SetDialect(ocpp.V16)
+	err := suite.mockServer.MessageHandler(mockChargePoint, []byte(unknownType))
+	assert.NoError(t, err)
+	assert.Len(t, writeC, 0)
+	// Control: a valid CALL is still handled
+	handled := false
+	suite.centralSystem.SetRequestHandler(func(client ws.Channel, request ocpp.Request, requestId string, action string) {
+		handled = true
+	})
+	err = suite.mockServer.MessageHandler(mockChargePoint, []byte(fmt.Sprintf(`[2,"5678","%v",{"mockValue":"someValue"}]`, MockFeatureName)))
+	assert.NoError(t, err)
+	assert.True(t, handled)
+	// OCPP 2.0.1 keeps answering with MessageTypeNotSupported
+	suite.centralSystem.SetDialect(ocpp.V2)
+	err = suite.mockServer.MessageHandler(mockChargePoint, []byte(unknownType))
+	assert.Error(t, err)
+	require.Len(t, writeC, 1)
+	assert.Equal(t, `[4,"1234","MessageTypeNotSupported","Invalid message type ID 7",{}]`, <-writeC)
+}
+
 func (suite *OcppJTestSuite) TestServerSendInvalidCall() {
 	mockChargePointId := "1234"
 	suite.mockServer.On("Start", mock.AnythingOfType("int"), mock.AnythingOfType("string")).Return(nil)
