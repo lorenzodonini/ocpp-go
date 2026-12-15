@@ -2,6 +2,8 @@ package display
 
 import (
 	"reflect"
+
+	"github.com/lorenzodonini/ocpp-go/ocpp2.0.1/types"
 )
 
 // -------------------- Get Display Messages (CSMS -> CS) --------------------
@@ -19,7 +21,8 @@ type GetDisplayMessagesRequest struct {
 // This field definition of the GetDisplayMessages response payload, sent by the Charging Station to the CSMS in response to a GetDisplayMessagesRequest.
 // In case the request was invalid, or couldn't be processed, an error will be sent instead.
 type GetDisplayMessagesResponse struct {
-	Status MessageStatus `json:"status" validate:"required,messageStatus"`
+	Status     MessageStatus     `json:"status" validate:"required,messageStatus"`
+	StatusInfo *types.StatusInfo `json:"statusInfo,omitempty" validate:"omitempty"` // Detailed status information.
 }
 
 // A Charging Station can remove messages when they are out-dated, or transactions have ended. It can be very useful for a CSO to be able to view to current list of messages, so the CSO knows which messages are (still) configured.
