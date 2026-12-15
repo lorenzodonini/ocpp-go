@@ -655,7 +655,7 @@ func isValidLocation(fl validator.FieldLevel) bool {
 
 type UnitOfMeasure struct {
 	Unit       string `json:"unit,omitempty" validate:"omitempty,max=20"`
-	Multiplier *int   `json:"multiplier,omitempty" validate:"omitempty,gte=0"`
+	Multiplier *int   `json:"multiplier,omitempty" validate:"omitempty"`
 }
 
 //TODO: remove SignatureMethod (obsolete from 2.0.1 onwards)
