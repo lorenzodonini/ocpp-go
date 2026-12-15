@@ -262,8 +262,9 @@ type MessageContent struct {
 }
 
 type GroupIdToken struct {
-	IdToken string      `json:"idToken" validate:"max=36"`
-	Type    IdTokenType `json:"type" validate:"required,idTokenType"`
+	IdToken        string           `json:"idToken" validate:"max=36"`
+	Type           IdTokenType      `json:"type" validate:"required,idTokenType"`
+	AdditionalInfo []AdditionalInfo `json:"additionalInfo,omitempty" validate:"omitempty,dive"`
 }
 
 func isValidGroupIdToken(sl validator.StructLevel) {
@@ -283,6 +284,7 @@ type IdTokenInfo struct {
 	ChargingPriority    int                 `json:"chargingPriority,omitempty" validate:"min=-9,max=9"`
 	Language1           string              `json:"language1,omitempty" validate:"max=8"`
 	Language2           string              `json:"language2,omitempty" validate:"max=8"`
+	EvseId              []int               `json:"evseId,omitempty" validate:"omitempty,min=1,dive,gte=0"`
 	GroupIdToken        *GroupIdToken       `json:"groupIdToken,omitempty"`
 	PersonalMessage     *MessageContent     `json:"personalMessage,omitempty"`
 }
