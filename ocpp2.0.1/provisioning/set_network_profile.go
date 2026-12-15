@@ -169,7 +169,7 @@ type SetNetworkProfileRequest struct {
 // In case the request was invalid, or couldn't be processed, an error will be sent instead.
 type SetNetworkProfileResponse struct {
 	Status     SetNetworkProfileStatus `json:"status" validate:"required,setNetworkProfileStatus"`
-	StatusInfo *types.StatusInfo       `json:"statusInfo" validate:"omitempty"`
+	StatusInfo *types.StatusInfo       `json:"statusInfo,omitempty" validate:"omitempty"`
 }
 
 // The CSMS may update the connection details on the Charging Station.
